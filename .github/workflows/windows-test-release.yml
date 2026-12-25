@@ -1,0 +1,47 @@
+name: Windows Test Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-attach:
+    name: Build, zip and attach the test build
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: windows
+
+    steps:
+      - name: Check out the Windows port branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/windows-port
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Test engine
+        run: dotnet test Teachy.Engine.Tests/Teachy.Engine.Tests.csproj -c Release
+
+      - name: Publish test build (win-x64, self-contained)
+        run: dotnet publish Teachy.App/Teachy.App.csproj -c Release -r win-x64 --self-contained true -o publish
+
+      - name: Zip test build
+        shell: pwsh
+        run: Compress-Archive -Path publish/* -DestinationPath Teachy-win-x64-test-v0.1.0.zip -Force
+
+      - name: Attach the zip to the pre-release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $zip = "Teachy-win-x64-test-v0.1.0.zip"
+          $item = Get-Item $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          Write-Host "Zip bytes: $($item.Length)"
+          Write-Host "Zip sha256: $hash"
+          gh release upload v0.1.0-windows-test $zip --clobber --repo $env:GITHUB_REPOSITORY
